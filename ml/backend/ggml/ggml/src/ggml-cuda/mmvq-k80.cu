@@ -66,7 +66,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q4_K
         const char * __restrict__ x, const float * __restrict__ ys,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x      += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys     += (c % ch.ny) * ch.y_stride;
     dst    += c * ch.dst_stride;
     const int lane = threadIdx.x;
@@ -74,6 +74,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q4_K
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb   = ncols / QK_K;
     const int bo   = lane >> 3;
     const int j    = (lane & 7) >> 1;
@@ -160,7 +167,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q6_K
         const char * __restrict__ x, const float * __restrict__ ys,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x   += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys  += (c % ch.ny) * ch.y_stride;
     dst += c * ch.dst_stride;
     const int lane = threadIdx.x;
@@ -168,6 +175,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q6_K
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q6_K_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb = ncols / QK_K;
     const int bo = lane >> 4;
     const int h  = (lane >> 3) & 1;
@@ -236,7 +250,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q8_0
         const char * __restrict__ x, const float * __restrict__ ys,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x   += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys  += (c % ch.ny) * ch.y_stride;
     dst += c * ch.dst_stride;
     const int lane = threadIdx.x;
@@ -244,6 +258,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q8_0
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q8_0_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb   = ncols / QK8_0;
     const int bo   = lane >> 1;
     const int l    = (lane & 1) * 16;
@@ -303,7 +324,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q5_1
         const char * __restrict__ x, const float * __restrict__ ys,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x   += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys  += (c % ch.ny) * ch.y_stride;
     dst += c * ch.dst_stride;
     const int lane = threadIdx.x;
@@ -311,6 +332,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q5_1
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q5_1_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb   = ncols / QK5_1;
     const int bo   = lane >> 2;
     const int l    = (lane & 3) * 4;
@@ -383,7 +411,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_mxfp
         const char * __restrict__ x, const float * __restrict__ ys, const float * __restrict__ ysum16,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x      += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys     += (c % ch.ny) * ch.y_stride;
     ysum16 += (c % ch.ny) * (ch.y_stride / 16);
     dst    += c * ch.dst_stride;
@@ -392,6 +420,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_mxfp
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_MXFP4_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb = ncols / QK_MXFP4;
 
     float acc[MMVQ_K80_MXFP4_ROWS] = {0.0f};
@@ -449,7 +484,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq4_
         const char * __restrict__ x, const float * __restrict__ ys,
         float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
     const int c = blockIdx.y;
-    x   += (size_t) (ch.ids ? ch.ids[c] : 0) * ch.x_stride;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
     ys  += (c % ch.ny) * ch.y_stride;
     dst += c * ch.dst_stride;
     const int lane = threadIdx.x;
@@ -457,6 +492,13 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq4_
     if (row0 >= nrows) {
         return;
     }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_IQ4_NL_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
     const int nb   = ncols / QK4_NL;
     const int bo   = lane >> 1;
     const int l    = (lane & 1) * 8;
@@ -540,8 +582,8 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq3_
     }
     x += (size_t) exp_id * ch.x_stride;
     const int nb     = ncols / QK_K;
-    const int ib     = lane >> 2;
-    const int il     = lane & 3;
+    const int ib     = lane >> 2; // 0..7
+    const int il     = lane & 3;  // 0..3
     const int qs_off = offsetof(block_iq3_s, qs) + 8*ib + 2*il;
     const int qh_off = offsetof(block_iq3_s, qh) + ib;
     const int sg_off = offsetof(block_iq3_s, signs) + 4*ib + il;
@@ -824,23 +866,904 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq2_
     }
 }
 
+#ifdef QK2_0
+static constexpr int MMVQ_K80_Q2_0_ROWS = 8;
+
+// Q2_0 (QK2_0 = 64, 18 bytes/block): 4 lanes per block -> 8 blocks per warp step. Each lane reads 4 qs bytes
+// (16 values) and 4 float4 inputs, decoding code c in {0..3} -> (c - 1) via PRMT magic-float with zero I2F.
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q2_0(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q2_0_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q2_0_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK2_0;
+    const int bo   = lane >> 2; // 0..7 blocks per step
+    const int h    = lane & 3;  // 0..3 quarter-block (16 values, 4 qs bytes)
+    const int qoff = offsetof(block_q2_0, qs) + 4*h;
+
+    float acc[MMVQ_K80_Q2_0_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 8) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const float4 y0 = __ldg((const float4 *) (ys + b*QK2_0 + 16*h +  0));
+        const float4 y1 = __ldg((const float4 *) (ys + b*QK2_0 + 16*h +  4));
+        const float4 y2 = __ldg((const float4 *) (ys + b*QK2_0 + 16*h +  8));
+        const float4 y3 = __ldg((const float4 *) (ys + b*QK2_0 + 16*h + 12));
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q2_0_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q2_0);
+            const float d = __half2float(__ushort_as_half(__ldg((const uint16_t *) bp)));
+            const uint32_t q  = mmvq_k80_ld4(bp + qoff);
+            const uint32_t c0 =  q       & 0x03030303u;
+            const uint32_t c1 = (q >> 2) & 0x03030303u;
+            const uint32_t c2 = (q >> 4) & 0x03030303u;
+            const uint32_t c3 = (q >> 6) & 0x03030303u;
+            float s = (mmvq_k80_byte<0>(c0) - (8388608.0f + 1.0f)) * y0.x;
+            s = fmaf(mmvq_k80_byte<0>(c1) - (8388608.0f + 1.0f), y0.y, s);
+            s = fmaf(mmvq_k80_byte<0>(c2) - (8388608.0f + 1.0f), y0.z, s);
+            s = fmaf(mmvq_k80_byte<0>(c3) - (8388608.0f + 1.0f), y0.w, s);
+            s = fmaf(mmvq_k80_byte<1>(c0) - (8388608.0f + 1.0f), y1.x, s);
+            s = fmaf(mmvq_k80_byte<1>(c1) - (8388608.0f + 1.0f), y1.y, s);
+            s = fmaf(mmvq_k80_byte<1>(c2) - (8388608.0f + 1.0f), y1.z, s);
+            s = fmaf(mmvq_k80_byte<1>(c3) - (8388608.0f + 1.0f), y1.w, s);
+            s = fmaf(mmvq_k80_byte<2>(c0) - (8388608.0f + 1.0f), y2.x, s);
+            s = fmaf(mmvq_k80_byte<2>(c1) - (8388608.0f + 1.0f), y2.y, s);
+            s = fmaf(mmvq_k80_byte<2>(c2) - (8388608.0f + 1.0f), y2.z, s);
+            s = fmaf(mmvq_k80_byte<2>(c3) - (8388608.0f + 1.0f), y2.w, s);
+            s = fmaf(mmvq_k80_byte<3>(c0) - (8388608.0f + 1.0f), y3.x, s);
+            s = fmaf(mmvq_k80_byte<3>(c1) - (8388608.0f + 1.0f), y3.y, s);
+            s = fmaf(mmvq_k80_byte<3>(c2) - (8388608.0f + 1.0f), y3.z, s);
+            s = fmaf(mmvq_k80_byte<3>(c3) - (8388608.0f + 1.0f), y3.w, s);
+            acc[r] = fmaf(d, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q2_0_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+#endif // QK2_0
+
+// Q5_K: 176 bytes / 256 elems (16-byte aligned). Identical lane layout to Q4_K, adding one uint4 load of qh.
+static constexpr int MMVQ_K80_Q5_K_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q5_K(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q5_K_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q5_K_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb    = ncols / QK_K;
+    const int bo    = lane >> 3;
+    const int j     = (lane & 7) >> 1;
+    const int l     = (lane & 1) * 16;
+    const int qhoff = offsetof(block_q5_K, qh) + l;
+    const int qoff  = offsetof(block_q5_K, qs) + 32*j + l;
+    const bool upper = j >= 2;
+    const int  sh    = 16*(j & 1);
+    const int  hsh0  = 2*j;
+    const int  hsh1  = 2*j + 1;
+
+    float acc[MMVQ_K80_Q5_K_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 4) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const int e = b*QK_K + 64*j + l;
+        float4 yl[4], yh[4];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+            yl[w] = __ldg((const float4 *) (ys + e) + w);
+            yh[w] = __ldg((const float4 *) (ys + e + 32) + w);
+        }
+        const float sl     = mmvq_k80_sum16(yl);
+        const float sh_sum = mmvq_k80_sum16(yh);
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q5_K_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q5_K);
+            const uint4 hd  = __ldg((const uint4 *) bp);
+            const uint4 qhv = __ldg((const uint4 *) (bp + qhoff));
+            const uint4 qv  = __ldg((const uint4 *) (bp + qoff));
+            const float d    = __half2float(__ushort_as_half((unsigned short) (hd.x & 0xFFFF)));
+            const float dmin = __half2float(__ushort_as_half((unsigned short) (hd.x >> 16)));
+            const uint32_t a = hd.y >> sh, m = hd.z >> sh, cc_w = hd.w >> sh;
+            const uint32_t scw = upper ? (cc_w & 0x0F0Fu) | ((a >> 2) & 0x3030u) : a & 0x3F3Fu;
+            const uint32_t mw  = upper ? ((cc_w >> 4) & 0x0F0Fu) | ((m >> 2) & 0x3030u) : m & 0x3F3Fu;
+
+            const uint32_t q[4]  = {qv.x,  qv.y,  qv.z,  qv.w};
+            const uint32_t qh[4] = {qhv.x, qhv.y, qhv.z, qhv.w};
+            float al = 0.0f, ah = 0.0f;
+#pragma unroll
+            for (int w = 0; w < 4; ++w) {
+                const uint32_t lo = ( q[w]       & 0x0F0F0F0Fu) | (((qh[w] >> hsh0) & 0x01010101u) << 4);
+                const uint32_t hi = ((q[w] >> 4) & 0x0F0F0F0Fu) | (((qh[w] >> hsh1) & 0x01010101u) << 4);
+                al = fmaf(mmvq_k80_byte<0>(lo) - 8388608.0f, yl[w].x, al);
+                al = fmaf(mmvq_k80_byte<1>(lo) - 8388608.0f, yl[w].y, al);
+                al = fmaf(mmvq_k80_byte<2>(lo) - 8388608.0f, yl[w].z, al);
+                al = fmaf(mmvq_k80_byte<3>(lo) - 8388608.0f, yl[w].w, al);
+                ah = fmaf(mmvq_k80_byte<0>(hi) - 8388608.0f, yh[w].x, ah);
+                ah = fmaf(mmvq_k80_byte<1>(hi) - 8388608.0f, yh[w].y, ah);
+                ah = fmaf(mmvq_k80_byte<2>(hi) - 8388608.0f, yh[w].z, ah);
+                ah = fmaf(mmvq_k80_byte<3>(hi) - 8388608.0f, yh[w].w, ah);
+            }
+            const float dot  = mmvq_k80_magic(scw & 0xFFu)*al + mmvq_k80_magic(scw >> 8)*ah;
+            const float mins = mmvq_k80_magic(mw  & 0xFFu)*sl + mmvq_k80_magic(mw  >> 8)*sh_sum;
+            acc[r] += d*dot - dmin*mins;
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q5_K_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// IQ4_XS: 136 bytes / 256 elems (8-byte aligned). 8 lanes/block (1 sub-block of 32 elems per lane), 4 blocks/step.
+static constexpr int MMVQ_K80_IQ4_XS_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq4_xs(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_IQ4_XS_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_IQ4_XS_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK_K;
+    const int bo   = lane >> 3;
+    const int ib   = lane & 7;
+    const int qoff = offsetof(block_iq4_xs, qs) + 16*ib;
+
+    float acc[MMVQ_K80_IQ4_XS_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 4) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const int e = b*QK_K + 32*ib;
+        float4 yl[4], yh[4];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+            yl[w] = __ldg((const float4 *) (ys + e) + w);
+            yh[w] = __ldg((const float4 *) (ys + e + 16) + w);
+        }
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_IQ4_XS_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_iq4_xs);
+            const uint2 hd  = __ldg((const uint2 *) bp); // x: d (lo16) | scales_h (hi16), y: scales_l[0..3]
+            const uint2 qa  = __ldg((const uint2 *) (bp + qoff));
+            const uint2 qb  = __ldg((const uint2 *) (bp + qoff + 8));
+            const float d   = __half2float(__ushort_as_half((unsigned short) (hd.x & 0xFFFFu)));
+            const uint32_t sh = hd.x >> 16;
+            const uint32_t ls = ((hd.y >> (4*ib)) & 0xFu) | (((sh >> (2*ib)) & 3u) << 4);
+            const float dl  = d * (mmvq_k80_magic(ls) - 32.0f);
+
+            const uint32_t qw[4] = {qa.x, qa.y, qb.x, qb.y};
+            float s = 0.0f;
+#pragma unroll
+            for (int w = 0; w < 4; ++w) {
+                const uint32_t a = k80_iq4nl_lookup4(qw[w]);
+                const uint32_t p = k80_iq4nl_lookup4(qw[w] >> 16);
+                s = fmaf(mmvq_k80_byte<0>(a) - (8388608.0f + 128.0f), yl[w].x, s);
+                s = fmaf(mmvq_k80_byte<1>(a) - (8388608.0f + 128.0f), yh[w].x, s);
+                s = fmaf(mmvq_k80_byte<2>(a) - (8388608.0f + 128.0f), yl[w].y, s);
+                s = fmaf(mmvq_k80_byte<3>(a) - (8388608.0f + 128.0f), yh[w].y, s);
+                s = fmaf(mmvq_k80_byte<0>(p) - (8388608.0f + 128.0f), yl[w].z, s);
+                s = fmaf(mmvq_k80_byte<1>(p) - (8388608.0f + 128.0f), yh[w].z, s);
+                s = fmaf(mmvq_k80_byte<2>(p) - (8388608.0f + 128.0f), yl[w].w, s);
+                s = fmaf(mmvq_k80_byte<3>(p) - (8388608.0f + 128.0f), yh[w].w, s);
+            }
+            acc[r] = fmaf(dl, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_IQ4_XS_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// IQ1_S: 50 bytes / 256 elems (2-byte aligned). 32 lanes/block (8 elems/lane), 1 block/step.
+static constexpr int MMVQ_K80_IQ1_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq1_s(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_IQ1_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_IQ1_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK_K;
+    const int ib   = lane & 7;
+    const int il   = lane >> 3;
+    const int qoff = offsetof(block_iq1_s, qs) + 4*ib + il;
+    const int hoff = offsetof(block_iq1_s, qh) + 2*ib;
+
+    float acc[MMVQ_K80_IQ1_ROWS] = {0.0f};
+
+    for (int b = 0; b < nb; ++b) {
+        const int e = b*QK_K + 32*ib + 8*il;
+        const float4 yl = __ldg((const float4 *) (ys + e));
+        const float4 yh = __ldg((const float4 *) (ys + e + 4));
+        const float ysum = ((yl.x + yl.y) + (yl.z + yl.w)) + ((yh.x + yh.y) + (yh.z + yh.w));
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_IQ1_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_iq1_s);
+            const float d   = __half2float(__ushort_as_half(__ldg((const uint16_t *) bp)));
+            const uint16_t qh = __ldg((const uint16_t *) (bp + hoff));
+            const uint8_t  qs = __ldg((const uint8_t  *) (bp + qoff));
+            const float dl    = d * fmaf(2.0f, mmvq_k80_magic((qh >> 12) & 7u), 1.0f);
+            const float delta = (qh & 0x8000u) ? (-1.0f - IQ1S_DELTA) : (-1.0f + IQ1S_DELTA);
+            const uint32_t g  = __ldg(&iq1s_grid_gpu[qs | (((qh >> (3*il)) & 7u) << 8)]);
+            const uint32_t g0 =  g       & 0x0F0F0F0Fu;
+            const uint32_t g1 = (g >> 4) & 0x0F0F0F0Fu;
+            float s = delta * ysum;
+            s = fmaf(mmvq_k80_byte<0>(g0) - 8388608.0f, yl.x, s);
+            s = fmaf(mmvq_k80_byte<1>(g0) - 8388608.0f, yl.y, s);
+            s = fmaf(mmvq_k80_byte<2>(g0) - 8388608.0f, yl.z, s);
+            s = fmaf(mmvq_k80_byte<3>(g0) - 8388608.0f, yl.w, s);
+            s = fmaf(mmvq_k80_byte<0>(g1) - 8388608.0f, yh.x, s);
+            s = fmaf(mmvq_k80_byte<1>(g1) - 8388608.0f, yh.y, s);
+            s = fmaf(mmvq_k80_byte<2>(g1) - 8388608.0f, yh.z, s);
+            s = fmaf(mmvq_k80_byte<3>(g1) - 8388608.0f, yh.w, s);
+            acc[r] = fmaf(dl, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_IQ1_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// IQ1_M: 56 bytes / 256 elems (2-byte aligned). 32 lanes/block (8 elems/lane), 1 block/step.
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_iq1_m(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_IQ1_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_IQ1_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb    = ncols / QK_K;
+    const int ib    = lane & 7;
+    const int il    = lane >> 3;
+    const int ib16  = 2*ib + (il >> 1);
+    const int qoff  = offsetof(block_iq1_m, qs) + 4*ib + il;
+    const int hoff  = offsetof(block_iq1_m, qh) + ib16;
+    const int hsh   = 4*(il & 1);
+    const int sc_i  = ib16 >> 2;
+    const int sc_sh = 3*(ib16 & 3);
+
+    float acc[MMVQ_K80_IQ1_ROWS] = {0.0f};
+
+    for (int b = 0; b < nb; ++b) {
+        const int e = b*QK_K + 32*ib + 8*il;
+        const float4 yl = __ldg((const float4 *) (ys + e));
+        const float4 yh = __ldg((const float4 *) (ys + e + 4));
+        const float ysum = ((yl.x + yl.y) + (yl.z + yl.w)) + ((yh.x + yh.y) + (yh.z + yh.w));
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_IQ1_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_iq1_m);
+            const uint16_t * sc = (const uint16_t *) (bp + offsetof(block_iq1_m, scales));
+            const uint16_t sc0 = __ldg(sc + 0), sc1 = __ldg(sc + 1), sc2 = __ldg(sc + 2), sc3 = __ldg(sc + 3);
+            const uint16_t d_u16 = (sc0 >> 12) | ((sc1 >> 8) & 0x00F0u) | ((sc2 >> 4) & 0x0F00u) | (sc3 & 0xF000u);
+            const uint16_t scw = (sc_i == 0) ? sc0 : (sc_i == 1) ? sc1 : (sc_i == 2) ? sc2 : sc3;
+            const float dl     = __half2float(__ushort_as_half(d_u16)) * fmaf(2.0f, mmvq_k80_magic((scw >> sc_sh) & 7u), 1.0f);
+            const uint8_t qhb  = __ldg((const uint8_t *) (bp + hoff));
+            const uint8_t qs   = __ldg((const uint8_t *) (bp + qoff));
+            const float delta  = (qhb & (0x08u << hsh)) ? (-1.0f - IQ1M_DELTA) : (-1.0f + IQ1M_DELTA);
+            const uint32_t g   = __ldg(&iq1s_grid_gpu[qs | (((qhb >> hsh) & 7u) << 8)]);
+            const uint32_t g0  =  g       & 0x0F0F0F0Fu;
+            const uint32_t g1  = (g >> 4) & 0x0F0F0F0Fu;
+            float s = delta * ysum;
+            s = fmaf(mmvq_k80_byte<0>(g0) - 8388608.0f, yl.x, s);
+            s = fmaf(mmvq_k80_byte<1>(g0) - 8388608.0f, yl.y, s);
+            s = fmaf(mmvq_k80_byte<2>(g0) - 8388608.0f, yl.z, s);
+            s = fmaf(mmvq_k80_byte<3>(g0) - 8388608.0f, yl.w, s);
+            s = fmaf(mmvq_k80_byte<0>(g1) - 8388608.0f, yh.x, s);
+            s = fmaf(mmvq_k80_byte<1>(g1) - 8388608.0f, yh.y, s);
+            s = fmaf(mmvq_k80_byte<2>(g1) - 8388608.0f, yh.z, s);
+            s = fmaf(mmvq_k80_byte<3>(g1) - 8388608.0f, yh.w, s);
+            acc[r] = fmaf(dl, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_IQ1_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+#ifdef QK_NVFP4
+// NVFP4: 36 bytes / 64 elems (4-byte aligned). 4 lanes/block (16-elem sub-block per lane), 8 blocks/step.
+static constexpr int MMVQ_K80_NVFP4_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_nvfp4(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_NVFP4_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_NVFP4_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK_NVFP4;
+    const int bo   = lane >> 2;
+    const int sub  = lane & 3;
+    const int qoff = offsetof(block_nvfp4, qs) + 8*sub;
+
+    float acc[MMVQ_K80_NVFP4_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 8) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const int e = b*QK_NVFP4 + sub*QK_NVFP4_SUB;
+        float4 yv[4];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+            yv[w] = __ldg((const float4 *) (ys + e) + w);
+        }
+        const float bias = -48.0f * mmvq_k80_sum16(yv);
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_NVFP4_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_nvfp4);
+            const float df  = ggml_cuda_ue4m3_to_fp32(__ldg((const uint8_t *) (bp + sub)));
+            const uint32_t q0 = __ldg((const uint32_t *) (bp + qoff + 0));
+            const uint32_t q1 = __ldg((const uint32_t *) (bp + qoff + 4));
+            float s = bias;
+            s = mmvq_k80_mxfp4_dot4(q0,       yv[0].x, yv[2].x, yv[0].y, yv[2].y, s);
+            s = mmvq_k80_mxfp4_dot4(q0 >> 16, yv[0].z, yv[2].z, yv[0].w, yv[2].w, s);
+            s = mmvq_k80_mxfp4_dot4(q1,       yv[1].x, yv[3].x, yv[1].y, yv[3].y, s);
+            s = mmvq_k80_mxfp4_dot4(q1 >> 16, yv[1].z, yv[3].z, yv[1].w, yv[3].w, s);
+            acc[r] = fmaf(df, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_NVFP4_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+#endif // QK_NVFP4
+
+// Q2_K: 84 bytes / 256 elems (4-byte aligned). 8 lanes/block (32 elems/lane across 4 shifts), 4 blocks/step.
+static constexpr int MMVQ_K80_Q2_K_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q2_K(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q2_K_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q2_K_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK_K;
+    const int bo   = lane >> 3;
+    const int n    = (lane >> 2) & 1;
+    const int l0   = (lane & 3) * 8;
+    const int is   = 8*n + (l0 >> 4);
+    const int qoff = offsetof(block_q2_K, qs) + 32*n + l0;
+
+    float acc[MMVQ_K80_Q2_K_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 4) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const int e = b*QK_K + 128*n + l0;
+        float4 y0[2], y1[2], y2[2], y3[2];
+        y0[0] = __ldg((const float4 *) (ys + e +  0)); y0[1] = __ldg((const float4 *) (ys + e +  4));
+        y1[0] = __ldg((const float4 *) (ys + e + 32)); y1[1] = __ldg((const float4 *) (ys + e + 36));
+        y2[0] = __ldg((const float4 *) (ys + e + 64)); y2[1] = __ldg((const float4 *) (ys + e + 68));
+        y3[0] = __ldg((const float4 *) (ys + e + 96)); y3[1] = __ldg((const float4 *) (ys + e + 100));
+        const float sum0 = (y0[0].x + y0[0].y) + (y0[0].z + y0[0].w) + (y0[1].x + y0[1].y) + (y0[1].z + y0[1].w);
+        const float sum1 = (y1[0].x + y1[0].y) + (y1[0].z + y1[0].w) + (y1[1].x + y1[1].y) + (y1[1].z + y1[1].w);
+        const float sum2 = (y2[0].x + y2[0].y) + (y2[0].z + y2[0].w) + (y2[1].x + y2[1].y) + (y2[1].z + y2[1].w);
+        const float sum3 = (y3[0].x + y3[0].y) + (y3[0].z + y3[0].w) + (y3[1].x + y3[1].y) + (y3[1].z + y3[1].w);
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q2_K_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q2_K);
+            const uint32_t dm_u = __ldg((const uint32_t *) (bp + offsetof(block_q2_K, dm)));
+            const float d    = __half2float(__ushort_as_half((unsigned short) (dm_u & 0xFFFFu)));
+            const float dmin = __half2float(__ushort_as_half((unsigned short) (dm_u >> 16)));
+            const uint8_t s0 = __ldg((const uint8_t *) (bp + is + 0));
+            const uint8_t s1 = __ldg((const uint8_t *) (bp + is + 2));
+            const uint8_t s2 = __ldg((const uint8_t *) (bp + is + 4));
+            const uint8_t s3 = __ldg((const uint8_t *) (bp + is + 6));
+            const uint32_t qw[2] = { __ldg((const uint32_t *) (bp + qoff)), __ldg((const uint32_t *) (bp + qoff + 4)) };
+            float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+#pragma unroll
+            for (int w = 0; w < 2; ++w) {
+                const uint32_t c0 =  qw[w]       & 0x03030303u;
+                const uint32_t c1 = (qw[w] >> 2) & 0x03030303u;
+                const uint32_t c2 = (qw[w] >> 4) & 0x03030303u;
+                const uint32_t c3 = (qw[w] >> 6) & 0x03030303u;
+                a0 = fmaf(mmvq_k80_byte<0>(c0) - 8388608.0f, y0[w].x, a0);
+                a0 = fmaf(mmvq_k80_byte<1>(c0) - 8388608.0f, y0[w].y, a0);
+                a0 = fmaf(mmvq_k80_byte<2>(c0) - 8388608.0f, y0[w].z, a0);
+                a0 = fmaf(mmvq_k80_byte<3>(c0) - 8388608.0f, y0[w].w, a0);
+                a1 = fmaf(mmvq_k80_byte<0>(c1) - 8388608.0f, y1[w].x, a1);
+                a1 = fmaf(mmvq_k80_byte<1>(c1) - 8388608.0f, y1[w].y, a1);
+                a1 = fmaf(mmvq_k80_byte<2>(c1) - 8388608.0f, y1[w].z, a1);
+                a1 = fmaf(mmvq_k80_byte<3>(c1) - 8388608.0f, y1[w].w, a1);
+                a2 = fmaf(mmvq_k80_byte<0>(c2) - 8388608.0f, y2[w].x, a2);
+                a2 = fmaf(mmvq_k80_byte<1>(c2) - 8388608.0f, y2[w].y, a2);
+                a2 = fmaf(mmvq_k80_byte<2>(c2) - 8388608.0f, y2[w].z, a2);
+                a2 = fmaf(mmvq_k80_byte<3>(c2) - 8388608.0f, y2[w].w, a2);
+                a3 = fmaf(mmvq_k80_byte<0>(c3) - 8388608.0f, y3[w].x, a3);
+                a3 = fmaf(mmvq_k80_byte<1>(c3) - 8388608.0f, y3[w].y, a3);
+                a3 = fmaf(mmvq_k80_byte<2>(c3) - 8388608.0f, y3[w].z, a3);
+                a3 = fmaf(mmvq_k80_byte<3>(c3) - 8388608.0f, y3[w].w, a3);
+            }
+            const float dot = mmvq_k80_magic(s0 & 0xFu)*a0 + mmvq_k80_magic(s1 & 0xFu)*a1
+                            + mmvq_k80_magic(s2 & 0xFu)*a2 + mmvq_k80_magic(s3 & 0xFu)*a3;
+            const float mn  = mmvq_k80_magic(s0 >> 4)*sum0 + mmvq_k80_magic(s1 >> 4)*sum1
+                            + mmvq_k80_magic(s2 >> 4)*sum2 + mmvq_k80_magic(s3 >> 4)*sum3;
+            acc[r] += d*dot - dmin*mn;
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q2_K_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// Q3_K: 110 bytes / 256 elems (2-byte aligned). 16 lanes/block (16 elems/lane), 2 blocks/step.
+static constexpr int MMVQ_K80_Q3_K_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q3_K(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q3_K_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q3_K_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb    = ncols / QK_K;
+    const int bo    = lane >> 4;
+    const int n     = (lane >> 3) & 1;
+    const int j     = (lane >> 1) & 3;
+    const int is0   = lane & 1;
+    const int l0    = 16*is0;
+    const int is    = 8*n + 2*j + is0;
+    const int qsh   = 2*j;
+    const int hsh   = 4*n + j;
+    const int qoff  = offsetof(block_q3_K, qs) + 32*n + l0;
+    const int hoff  = offsetof(block_q3_K, hmask) + l0;
+
+    float acc[MMVQ_K80_Q3_K_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 2) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const int e = b*QK_K + 128*n + 32*j + l0;
+        float4 yv[4];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+            yv[w] = __ldg((const float4 *) (ys + e) + w);
+        }
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q3_K_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q3_K);
+            const float d   = __half2float(__ushort_as_half(__ldg((const uint16_t *) (bp + offsetof(block_q3_K, d)))));
+            const uint8_t * sc = (const uint8_t *) (bp + offsetof(block_q3_K, scales));
+            uint32_t us;
+            if (is < 4)       { us = (__ldg(sc + is)     & 0xFu) | (((__ldg(sc + is + 8) >> 0) & 3u) << 4); }
+            else if (is < 8)  { us = (__ldg(sc + is)     & 0xFu) | (((__ldg(sc + is + 4) >> 2) & 3u) << 4); }
+            else if (is < 12) { us = (__ldg(sc + is - 8) >> 4)   | (((__ldg(sc + is)     >> 4) & 3u) << 4); }
+            else              { us = (__ldg(sc + is - 8) >> 4)   | (((__ldg(sc + is - 4) >> 6) & 3u) << 4); }
+            const float dl = d * (mmvq_k80_magic(us) - 32.0f);
+
+            float s = 0.0f;
+#pragma unroll
+            for (int w = 0; w < 4; ++w) {
+                const uint32_t q  = mmvq_k80_ld4(bp + qoff + 4*w);
+                const uint32_t hm = mmvq_k80_ld4(bp + hoff + 4*w);
+                const uint32_t v  = ((q >> qsh) & 0x03030303u) | (((hm >> hsh) & 0x01010101u) << 2);
+                s = fmaf(mmvq_k80_byte<0>(v) - (8388608.0f + 4.0f), yv[w].x, s);
+                s = fmaf(mmvq_k80_byte<1>(v) - (8388608.0f + 4.0f), yv[w].y, s);
+                s = fmaf(mmvq_k80_byte<2>(v) - (8388608.0f + 4.0f), yv[w].z, s);
+                s = fmaf(mmvq_k80_byte<3>(v) - (8388608.0f + 4.0f), yv[w].w, s);
+            }
+            acc[r] = fmaf(dl, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q3_K_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// Q4_0: 18 bytes / 32 elems (2-byte aligned). 2 lanes/block, 16 blocks/step.
+static constexpr int MMVQ_K80_Q4_0_ROWS = 8;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q4_0(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q4_0_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q4_0_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK4_0;
+    const int bo   = lane >> 1;
+    const int l    = (lane & 1) * 8;
+    const int qoff = offsetof(block_q4_0, qs) + l;
+
+    float acc[MMVQ_K80_Q4_0_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 16) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        float4 yl[2], yh[2];
+#pragma unroll
+        for (int w = 0; w < 2; ++w) {
+            yl[w] = __ldg((const float4 *) (ys + b*QK4_0 + l) + w);
+            yh[w] = __ldg((const float4 *) (ys + b*QK4_0 + QK4_0/2 + l) + w);
+        }
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q4_0_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q4_0);
+            const float d   = __half2float(__ushort_as_half(__ldg((const uint16_t *) bp)));
+            float s = 0.0f;
+#pragma unroll
+            for (int w = 0; w < 2; ++w) {
+                const uint32_t q  = mmvq_k80_ld4(bp + qoff + 4*w);
+                const uint32_t lo =  q       & 0x0F0F0F0Fu;
+                const uint32_t hi = (q >> 4) & 0x0F0F0F0Fu;
+                s = fmaf(mmvq_k80_byte<0>(lo) - (8388608.0f + 8.0f), yl[w].x, s);
+                s = fmaf(mmvq_k80_byte<1>(lo) - (8388608.0f + 8.0f), yl[w].y, s);
+                s = fmaf(mmvq_k80_byte<2>(lo) - (8388608.0f + 8.0f), yl[w].z, s);
+                s = fmaf(mmvq_k80_byte<3>(lo) - (8388608.0f + 8.0f), yl[w].w, s);
+                s = fmaf(mmvq_k80_byte<0>(hi) - (8388608.0f + 8.0f), yh[w].x, s);
+                s = fmaf(mmvq_k80_byte<1>(hi) - (8388608.0f + 8.0f), yh[w].y, s);
+                s = fmaf(mmvq_k80_byte<2>(hi) - (8388608.0f + 8.0f), yh[w].z, s);
+                s = fmaf(mmvq_k80_byte<3>(hi) - (8388608.0f + 8.0f), yh[w].w, s);
+            }
+            acc[r] = fmaf(d, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q4_0_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// Q5_0: 22 bytes / 32 elems (2-byte aligned). 4 lanes/block, 8 blocks/step.
+static constexpr int MMVQ_K80_Q5_0_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_q5_0(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_Q5_0_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_Q5_0_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int nb   = ncols / QK5_0;
+    const int bo   = lane >> 2;
+    const int l    = (lane & 3) * 4;
+    const int qoff = offsetof(block_q5_0, qs) + l;
+
+    float acc[MMVQ_K80_Q5_0_ROWS] = {0.0f};
+
+    for (int b0 = 0; b0 < nb; b0 += 8) {
+        const int b = b0 + bo;
+        if (b >= nb) {
+            break;
+        }
+        const float4 yl = __ldg((const float4 *) (ys + b*QK5_0 + l));
+        const float4 yh = __ldg((const float4 *) (ys + b*QK5_0 + QK5_0/2 + l));
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_Q5_0_ROWS; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q5_0);
+            const float d   = __half2float(__ushort_as_half(__ldg((const uint16_t *) bp)));
+            const uint32_t qh = mmvq_k80_ld4(bp + offsetof(block_q5_0, qh));
+            const uint32_t q  = mmvq_k80_ld4(bp + qoff);
+            const uint32_t lo = ( q       & 0x0F0F0F0Fu) | mmvq_k80_q5_1_high((qh >> l) & 0xFu);
+            const uint32_t hi = ((q >> 4) & 0x0F0F0F0Fu) | mmvq_k80_q5_1_high((qh >> (QK5_0/2 + l)) & 0xFu);
+            float s = (mmvq_k80_byte<0>(lo) - (8388608.0f + 16.0f)) * yl.x;
+            s = fmaf(mmvq_k80_byte<1>(lo) - (8388608.0f + 16.0f), yl.y, s);
+            s = fmaf(mmvq_k80_byte<2>(lo) - (8388608.0f + 16.0f), yl.z, s);
+            s = fmaf(mmvq_k80_byte<3>(lo) - (8388608.0f + 16.0f), yl.w, s);
+            s = fmaf(mmvq_k80_byte<0>(hi) - (8388608.0f + 16.0f), yh.x, s);
+            s = fmaf(mmvq_k80_byte<1>(hi) - (8388608.0f + 16.0f), yh.y, s);
+            s = fmaf(mmvq_k80_byte<2>(hi) - (8388608.0f + 16.0f), yh.z, s);
+            s = fmaf(mmvq_k80_byte<3>(hi) - (8388608.0f + 16.0f), yh.w, s);
+            acc[r] = fmaf(d, s, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_Q5_0_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+// BF16: 4 rows/warp, 16-byte uint4 loads (8 BF16 values/lane = 256 elems/warp step), 1-cycle shift/mask to FP32.
+static constexpr int MMVQ_K80_BF16_ROWS = 4;
+
+static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_WARPS) mmvq_k80_bf16(
+        const char * __restrict__ x, const float * __restrict__ ys,
+        float * __restrict__ dst, const int ncols, const int nrows, const size_t row_bytes, const mmvq_k80_channels ch) {
+    const int c = blockIdx.y;
+    const int exp_id = ch.ids ? ch.ids[c] : 0;
+    ys  += (c % ch.ny) * ch.y_stride;
+    dst += c * ch.dst_stride;
+    const int lane = threadIdx.x;
+    const int row0 = (blockIdx.x*MMVQ_K80_WARPS + threadIdx.y) * MMVQ_K80_BF16_ROWS;
+    if (row0 >= nrows) {
+        return;
+    }
+    if (exp_id < 0) {
+        if (lane == 0) {
+            for (int r = 0; r < MMVQ_K80_BF16_ROWS && row0 + r < nrows; ++r) { dst[row0 + r] = 0.0f; }
+        }
+        return;
+    }
+    x += (size_t) exp_id * ch.x_stride;
+    const int n8 = ncols / 8;
+
+    float acc[MMVQ_K80_BF16_ROWS] = {0.0f};
+
+    for (int g = lane; g < n8; g += WARP_SIZE) {
+        const float4 y0 = __ldg((const float4 *) (ys + 8*g + 0));
+        const float4 y1 = __ldg((const float4 *) (ys + 8*g + 4));
+
+#pragma unroll
+        for (int r = 0; r < MMVQ_K80_BF16_ROWS; ++r) {
+            const uint4 q = __ldg((const uint4 *) (x + (size_t) min(row0 + r, nrows - 1)*row_bytes) + g);
+            acc[r] = fmaf(__uint_as_float(q.x << 16),          y0.x, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.x & 0xFFFF0000u),  y0.y, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.y << 16),          y0.z, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.y & 0xFFFF0000u),  y0.w, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.z << 16),          y1.x, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.z & 0xFFFF0000u),  y1.y, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.w << 16),          y1.z, acc[r]);
+            acc[r] = fmaf(__uint_as_float(q.w & 0xFFFF0000u),  y1.w, acc[r]);
+        }
+    }
+
+#pragma unroll
+    for (int r = 0; r < MMVQ_K80_BF16_ROWS; ++r) {
+        const float v = warp_reduce_sum(acc[r]);
+        if (lane == 0 && row0 + r < nrows) {
+            dst[row0 + r] = v;
+        }
+    }
+}
+
+static bool mmvq_k80_disabled() {
+    static const bool disabled = (getenv("GGML_K80_DISABLE_MMVQ") != nullptr);
+    return disabled;
+}
+
 static bool mmvq_k80_type(const ggml_type type) {
-    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q6_K || type == GGML_TYPE_Q5_1 || type == GGML_TYPE_Q8_0
-        || type == GGML_TYPE_MXFP4 || type == GGML_TYPE_IQ4_NL
+    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K
+        || type == GGML_TYPE_Q2_K || type == GGML_TYPE_Q3_K
+        || type == GGML_TYPE_Q4_0 || type == GGML_TYPE_Q5_0 || type == GGML_TYPE_Q5_1
+#ifdef QK2_0
+        || type == GGML_TYPE_Q8_0 || type == GGML_TYPE_Q2_0
+#endif
+#ifdef QK_NVFP4
+        || type == GGML_TYPE_MXFP4 || type == GGML_TYPE_NVFP4
+#endif
+        || type == GGML_TYPE_IQ4_NL || type == GGML_TYPE_IQ4_XS
         || type == GGML_TYPE_IQ3_S || type == GGML_TYPE_IQ3_XXS
-        || type == GGML_TYPE_IQ2_XXS || type == GGML_TYPE_IQ2_XS || type == GGML_TYPE_IQ2_S;
+        || type == GGML_TYPE_IQ2_XXS || type == GGML_TYPE_IQ2_XS || type == GGML_TYPE_IQ2_S
+        || type == GGML_TYPE_IQ1_S || type == GGML_TYPE_IQ1_M
+        || type == GGML_TYPE_BF16;
+}
+
+static int mmvq_k80_align(const ggml_type type) {
+    switch (type) {
+        case GGML_TYPE_Q4_K:
+        case GGML_TYPE_Q5_K:
+        case GGML_TYPE_BF16:
+            return 16;
+        case GGML_TYPE_Q5_1:
+        case GGML_TYPE_IQ4_XS:
+            return 8;
+#ifdef QK_NVFP4
+        case GGML_TYPE_NVFP4:
+#endif
+        case GGML_TYPE_Q2_K:
+            return 4;
+        case GGML_TYPE_MXFP4:
+            return 1;
+        default:
+            return 2;
+    }
+}
+
+static int mmvq_k80_ncols_mult(const ggml_type type) {
+    return type == GGML_TYPE_BF16 ? 8 : (int) ggml_blck_size(type);
 }
 
 bool ggml_cuda_should_use_mmvq_k80(const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * dst, int cc) {
-    return GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
+    const int align = mmvq_k80_align(src0->type);
+    return !mmvq_k80_disabled() && GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
         && mmvq_k80_type(src0->type)
         && src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32
         && src1->ne[1] == 1 && src1->ne[2] == 1 && src1->ne[3] == 1 && src0->ne[2] == 1 && src0->ne[3] == 1
-        && src0->ne[0] % ggml_blck_size(src0->type) == 0
+        && src0->ne[0] % mmvq_k80_ncols_mult(src0->type) == 0
         && ggml_is_contiguous(src0) && ggml_is_contiguous(src1) && ggml_is_contiguous(dst)
-        && (uintptr_t) src0->data % 2 == 0 && src0->nb[1] % 2 == 0
-        && (src0->type != GGML_TYPE_Q4_K || (uintptr_t) src0->data % 16 == 0) // the q4_K kernel reads src0 as uint4
-        && (src0->type != GGML_TYPE_Q5_1 || (uintptr_t) src0->data % 8 == 0);  // and the q5_1 kernel as uint2
+        && (uintptr_t) src0->data % align == 0 && src0->nb[1] % align == 0;
 }
 
 // Prepares the ny inputs (input c at src1 + c*src1_stride floats) and runs src0's kernel over nslots.
@@ -850,7 +1773,7 @@ static void mmvq_k80_launch(ggml_backend_cuda_context & ctx, const ggml_tensor *
     const int nrows = src0->ne[1];
     cudaStream_t stream = ctx.stream();
 
-    // Every type but MXFP4 reads an input aligned for float4 where it is; q4_K sums its groups itself (#628).
+    // Every type but MXFP4 reads an input aligned for float4 where it is; q4_K/q5_K/nvfp4 sum their groups themselves.
     const bool in_place = src0->type != GGML_TYPE_MXFP4 && (uintptr_t) src1 % 16 == 0 && src1_stride % 4 == 0;
     ggml_cuda_pool_alloc<float> ys(ctx.pool());
     ggml_cuda_pool_alloc<float> ysum16(ctx.pool()); // MXFP4's bias uses it
@@ -868,51 +1791,47 @@ static void mmvq_k80_launch(ggml_backend_cuda_context & ctx, const ggml_tensor *
     }
 
     const dim3 block_dims(WARP_SIZE, MMVQ_K80_WARPS, 1);
-    if (src0->type == GGML_TYPE_MXFP4) {
-        const int rows_per_block = MMVQ_K80_MXFP4_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_mxfp4<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, ysum16.get(), dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_Q5_1) {
-        const int rows_per_block = MMVQ_K80_Q5_1_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_q5_1<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_Q8_0) {
-        const int rows_per_block = MMVQ_K80_Q8_0_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_q8_0<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ4_NL) {
-        const int rows_per_block = MMVQ_K80_IQ4_NL_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq4_nl<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ3_S) {
-        const int rows_per_block = MMVQ_K80_IQ3_S_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq3_s<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ3_XXS) {
-        const int rows_per_block = MMVQ_K80_IQ3_XXS_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq3_xxs<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ2_XXS) {
-        const int rows_per_block = MMVQ_K80_IQ2_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq2_xxs<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ2_XS) {
-        const int rows_per_block = MMVQ_K80_IQ2_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq2_xs<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_IQ2_S) {
-        const int rows_per_block = MMVQ_K80_IQ2_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_iq2_s<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else if (src0->type == GGML_TYPE_Q6_K) {
-        const int rows_per_block = MMVQ_K80_Q6_K_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_q6_K<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
-    } else {
-        const int rows_per_block = MMVQ_K80_ROWS*MMVQ_K80_WARPS;
-        mmvq_k80_q4_K<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
-            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch);
+#define MMVQ_K80_CALL(fn, rows_per_warp) do { \
+        const int rows_per_block = (rows_per_warp)*MMVQ_K80_WARPS; \
+        fn<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>( \
+            (const char *) src0->data, y, dst, ncols, nrows, src0->nb[1], ch); \
+    } while (0)
+
+    switch (src0->type) {
+        case GGML_TYPE_MXFP4: {
+            const int rows_per_block = MMVQ_K80_MXFP4_ROWS*MMVQ_K80_WARPS;
+            mmvq_k80_mxfp4<<<dim3((nrows + rows_per_block - 1)/rows_per_block, nslots), block_dims, 0, stream>>>(
+                (const char *) src0->data, y, ysum16.get(), dst, ncols, nrows, src0->nb[1], ch);
+            break;
+        }
+#ifdef QK_NVFP4
+        case GGML_TYPE_NVFP4:   MMVQ_K80_CALL(mmvq_k80_nvfp4,   MMVQ_K80_NVFP4_ROWS);   break;
+#endif
+        case GGML_TYPE_Q4_0:    MMVQ_K80_CALL(mmvq_k80_q4_0,    MMVQ_K80_Q4_0_ROWS);    break;
+        case GGML_TYPE_Q5_0:    MMVQ_K80_CALL(mmvq_k80_q5_0,    MMVQ_K80_Q5_0_ROWS);    break;
+        case GGML_TYPE_Q5_1:    MMVQ_K80_CALL(mmvq_k80_q5_1,    MMVQ_K80_Q5_1_ROWS);    break;
+        case GGML_TYPE_Q8_0:    MMVQ_K80_CALL(mmvq_k80_q8_0,    MMVQ_K80_Q8_0_ROWS);    break;
+#ifdef QK2_0
+        case GGML_TYPE_Q2_0:    MMVQ_K80_CALL(mmvq_k80_q2_0,    MMVQ_K80_Q2_0_ROWS);    break;
+#endif
+        case GGML_TYPE_Q2_K:    MMVQ_K80_CALL(mmvq_k80_q2_K,    MMVQ_K80_Q2_K_ROWS);    break;
+        case GGML_TYPE_Q3_K:    MMVQ_K80_CALL(mmvq_k80_q3_K,    MMVQ_K80_Q3_K_ROWS);    break;
+        case GGML_TYPE_Q4_K:    MMVQ_K80_CALL(mmvq_k80_q4_K,    MMVQ_K80_ROWS);         break;
+        case GGML_TYPE_Q5_K:    MMVQ_K80_CALL(mmvq_k80_q5_K,    MMVQ_K80_Q5_K_ROWS);    break;
+        case GGML_TYPE_Q6_K:    MMVQ_K80_CALL(mmvq_k80_q6_K,    MMVQ_K80_Q6_K_ROWS);    break;
+        case GGML_TYPE_IQ4_NL:  MMVQ_K80_CALL(mmvq_k80_iq4_nl,  MMVQ_K80_IQ4_NL_ROWS);  break;
+        case GGML_TYPE_IQ4_XS:  MMVQ_K80_CALL(mmvq_k80_iq4_xs,  MMVQ_K80_IQ4_XS_ROWS);  break;
+        case GGML_TYPE_IQ3_S:   MMVQ_K80_CALL(mmvq_k80_iq3_s,   MMVQ_K80_IQ3_S_ROWS);   break;
+        case GGML_TYPE_IQ3_XXS: MMVQ_K80_CALL(mmvq_k80_iq3_xxs, MMVQ_K80_IQ3_XXS_ROWS); break;
+        case GGML_TYPE_IQ2_XXS: MMVQ_K80_CALL(mmvq_k80_iq2_xxs, MMVQ_K80_IQ2_ROWS);     break;
+        case GGML_TYPE_IQ2_XS:  MMVQ_K80_CALL(mmvq_k80_iq2_xs,  MMVQ_K80_IQ2_ROWS);     break;
+        case GGML_TYPE_IQ2_S:   MMVQ_K80_CALL(mmvq_k80_iq2_s,   MMVQ_K80_IQ2_ROWS);     break;
+        case GGML_TYPE_IQ1_S:   MMVQ_K80_CALL(mmvq_k80_iq1_s,   MMVQ_K80_IQ1_ROWS);     break;
+        case GGML_TYPE_IQ1_M:   MMVQ_K80_CALL(mmvq_k80_iq1_m,   MMVQ_K80_IQ1_ROWS);     break;
+        case GGML_TYPE_BF16:    MMVQ_K80_CALL(mmvq_k80_bf16,    MMVQ_K80_BF16_ROWS);    break;
+        default: GGML_ABORT("mmvq_k80: unsupported type %s", ggml_type_name(src0->type));
     }
+#undef MMVQ_K80_CALL
     CUDA_CHECK(cudaGetLastError());
 }
 
@@ -923,25 +1842,31 @@ void ggml_cuda_mul_mat_vec_q_k80(ggml_backend_cuda_context & ctx, const ggml_ten
 
 bool ggml_cuda_should_use_mmvq_k80_id(const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids,
         const ggml_tensor * dst, int cc) {
-    const int64_t n_used = ids->ne[0];
-    return GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
+    const int64_t n_used   = ids->ne[0];
+    const int64_t n_tokens = dst->ne[2];
+    const int align = mmvq_k80_align(src0->type);
+    return !mmvq_k80_disabled() && GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
         && mmvq_k80_type(src0->type)
         && src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 && ids->type == GGML_TYPE_I32
-        && dst->ne[2] == 1 && src1->ne[2] == 1 && ids->ne[1] == 1 // one token
+        && n_tokens >= 1 && n_tokens <= MMVQ_K80_MAX_NY_SPLIT && src1->ne[2] == n_tokens && ids->ne[1] == n_tokens
         && dst->ne[1] == n_used && (src1->ne[1] == 1 || src1->ne[1] == n_used)
-        && src0->ne[3] == 1 && src0->ne[0] % ggml_blck_size(src0->type) == 0
+        && src0->ne[3] == 1 && src0->ne[0] % mmvq_k80_ncols_mult(src0->type) == 0
         && src0->nb[1] == ggml_row_size(src0->type, src0->ne[0]) && src0->nb[2] == src0->nb[1]*src0->ne[1]
         && src1->nb[0] == sizeof(float) && dst->nb[0] == sizeof(float) && ids->nb[0] == sizeof(int32_t)
-        && (uintptr_t) src0->data % 2 == 0 && src0->nb[1] % 2 == 0 && src0->nb[2] % 2 == 0
-        && (src0->type != GGML_TYPE_Q4_K || ((uintptr_t) src0->data % 16 == 0 && src0->nb[2] % 16 == 0)) // q4_K reads uint4
-        && (src0->type != GGML_TYPE_Q5_1 || (uintptr_t) src0->data % 8 == 0);                             // q5_1 reads uint2
+        && (uintptr_t) src0->data % align == 0 && src0->nb[1] % align == 0 && src0->nb[2] % align == 0;
 }
 
 void ggml_cuda_mul_mat_vec_q_k80_id(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1,
         const ggml_tensor * ids, ggml_tensor * dst) {
-    const int n_used = ids->ne[0];
-    const mmvq_k80_channels ch = { (const int32_t *) ids->data, src0->nb[2], (int) src1->ne[1], 0, (int64_t) (dst->nb[1] / sizeof(float)) };
-    mmvq_k80_launch(ctx, src0, (const float *) src1->data, src1->nb[1] / sizeof(float), n_used, ch, (float *) dst->data);
+    const int n_used   = ids->ne[0];
+    const int n_tokens = dst->ne[2];
+    for (int t = 0; t < n_tokens; ++t) {
+        const int32_t * ids_t  = (const int32_t *) ((const char *) ids->data  + (size_t) t * ids->nb[1]);
+        const float   * src1_t = (const float   *) ((const char *) src1->data + (size_t) t * src1->nb[2]);
+        float         * dst_t  = (float         *) ((char       *) dst->data  + (size_t) t * dst->nb[2]);
+        const mmvq_k80_channels ch = { ids_t, src0->nb[2], (int) src1->ne[1], 0, (int64_t) (dst->nb[1] / sizeof(float)) };
+        mmvq_k80_launch(ctx, src0, src1_t, src1->nb[1] / sizeof(float), n_used, ch, dst_t);
+    }
 }
 
 // Batch 2-MMVQ_K80_MAX_NY (#461): q4_K and q6_K for the NY inputs of a speculative-decoding check. Each block stages
@@ -959,10 +1884,11 @@ static __host__ __device__ __forceinline__ int mmvq_k80_pad(const int k) {
 }
 
 static size_t mmvq_k80_ny_smem(const ggml_type type, const int chunk, const int ny) {
-    return (size_t) ny * (mmvq_k80_pad(chunk) + (type == GGML_TYPE_Q4_K ? chunk/16 : 0)) * sizeof(float);
+    const bool needs_ss = (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K);
+    return (size_t) ny * (mmvq_k80_pad(chunk) + (needs_ss ? chunk/16 : 0)) * sizeof(float);
 }
 
-// Stages the inputs' values c0 .. c0+len into sy and, for q4_K, their 16-value sums (mmvq_k80_sum16's order) into ss.
+// Stages the inputs' values c0 .. c0+len into sy and, for q4_K/q5_K, their 16-value sums (mmvq_k80_sum16's order) into ss.
 template <ggml_type type, int NY>
 static __device__ __forceinline__ void mmvq_k80_ny_stage(const float * __restrict__ y, const int64_t y_stride,
         float * sy, float * ss, const int ncols, const int chunk, const int c0) {
@@ -973,7 +1899,7 @@ static __device__ __forceinline__ void mmvq_k80_ny_stage(const float * __restric
         const int n = i / (len/4), k = 4*(i % (len/4));
         *(float4 *) (sy + n*pc + mmvq_k80_pad(k)) = __ldg((const float4 *) (y + n*y_stride + c0 + k));
     }
-    if (type == GGML_TYPE_Q4_K) {
+    if constexpr (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K) {
         for (int i = tid; i < NY*len/16; i += WARP_SIZE*MMVQ_K80_NY_WARPS) {
             const int n = i / (len/16), g = i % (len/16);
             float4 v[4];
@@ -993,26 +1919,35 @@ static __device__ __forceinline__ void mmvq_k80_ny_step(const char * __restrict_
         float (&acc)[R][NY]) {
     const int lane = threadIdx.x;
     const int pc   = mmvq_k80_pad(chunk);
-    if (type == GGML_TYPE_Q4_K) {
+    if constexpr (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K) {
         const int j    = (lane & 7) >> 1;
         const int l    = (lane & 1) * 16;
-        const int qoff = offsetof(block_q4_K, qs) + 32*j + l;
+        const int qoff = (type == GGML_TYPE_Q4_K ? offsetof(block_q4_K, qs) : offsetof(block_q5_K, qs)) + 32*j + l;
+        const int qhoff = offsetof(block_q5_K, qh) + l;
         const bool upper = j >= 2;
         const int  sh    = 16*(j & 1);
+        const int  hsh0  = 2*j;
+        const int  hsh1  = 2*j + 1;
         const int  e     = b*QK_K + 64*j + l - c0;
 
         float d[R], dmin[R], scl[R], sch[R], mnl[R], mnh[R];
         uint32_t q[R][4];
+        uint32_t qh[R][4];
 #pragma unroll
         for (int r = 0; r < R; ++r) {
-            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q4_K);
+            const size_t bsz = (type == GGML_TYPE_Q4_K) ? sizeof(block_q4_K) : sizeof(block_q5_K);
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*bsz;
             const uint4 hd = __ldg((const uint4 *) bp);
             const uint4 qv = __ldg((const uint4 *) (bp + qoff));
+            if constexpr (type == GGML_TYPE_Q5_K) {
+                const uint4 qhv = __ldg((const uint4 *) (bp + qhoff));
+                qh[r][0] = qhv.x; qh[r][1] = qhv.y; qh[r][2] = qhv.z; qh[r][3] = qhv.w;
+            }
             d[r]    = __half2float(__ushort_as_half((unsigned short) (hd.x & 0xFFFF)));
             dmin[r] = __half2float(__ushort_as_half((unsigned short) (hd.x >> 16)));
-            const uint32_t a = hd.y >> sh, m = hd.z >> sh, c = hd.w >> sh;
-            const uint32_t scw = upper ? (c & 0x0F0Fu) | ((a >> 2) & 0x3030u) : a & 0x3F3Fu;
-            const uint32_t mw  = upper ? ((c >> 4) & 0x0F0Fu) | ((m >> 2) & 0x3030u) : m & 0x3F3Fu;
+            const uint32_t a = hd.y >> sh, m = hd.z >> sh, cc_w = hd.w >> sh;
+            const uint32_t scw = upper ? (cc_w & 0x0F0Fu) | ((a >> 2) & 0x3030u) : a & 0x3F3Fu;
+            const uint32_t mw  = upper ? ((cc_w >> 4) & 0x0F0Fu) | ((m >> 2) & 0x3030u) : m & 0x3F3Fu;
             scl[r] = mmvq_k80_magic(scw & 0xFFu);
             sch[r] = mmvq_k80_magic(scw >> 8);
             mnl[r] = mmvq_k80_magic(mw  & 0xFFu);
@@ -1036,7 +1971,12 @@ static __device__ __forceinline__ void mmvq_k80_ny_step(const char * __restrict_
             }
 #pragma unroll
             for (int r = 0; r < R; ++r) {
-                const uint32_t lo = q[r][w] & 0x0F0F0F0Fu, hi = (q[r][w] >> 4) & 0x0F0F0F0Fu;
+                uint32_t lo =  q[r][w]       & 0x0F0F0F0Fu;
+                uint32_t hi = (q[r][w] >> 4) & 0x0F0F0F0Fu;
+                if constexpr (type == GGML_TYPE_Q5_K) {
+                    lo |= (((qh[r][w] >> hsh0) & 0x01010101u) << 4);
+                    hi |= (((qh[r][w] >> hsh1) & 0x01010101u) << 4);
+                }
                 const float l0 = mmvq_k80_byte<0>(lo) - 8388608.0f, l1 = mmvq_k80_byte<1>(lo) - 8388608.0f;
                 const float l2 = mmvq_k80_byte<2>(lo) - 8388608.0f, l3 = mmvq_k80_byte<3>(lo) - 8388608.0f;
                 const float h0 = mmvq_k80_byte<0>(hi) - 8388608.0f, h1 = mmvq_k80_byte<1>(hi) - 8388608.0f;
@@ -1061,6 +2001,99 @@ static __device__ __forceinline__ void mmvq_k80_ny_step(const char * __restrict_
                 const float dot  = scl[r]*al[r][n] + sch[r]*ah[r][n];
                 const float mins = mnl[r]*sl[n] + mnh[r]*shs[n];
                 acc[r][n] += d[r]*dot - dmin[r]*mins;
+            }
+        }
+    } else if constexpr (type == GGML_TYPE_Q8_0) {
+        const int l    = (lane & 1) * 16;
+        const int qoff = offsetof(block_q8_0, qs) + l;
+        const int e    = b*QK8_0 + l - c0;
+
+        float4 yv[4][NY];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+#pragma unroll
+            for (int n = 0; n < NY; ++n) {
+                yv[w][n] = *(const float4 *) (sy + n*pc + mmvq_k80_pad(e) + 4*w);
+            }
+        }
+#pragma unroll
+        for (int r = 0; r < R; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_q8_0);
+            const float d = __half2float(__ushort_as_half(__ldg((const uint16_t *) bp)));
+            float s[NY] = {};
+#pragma unroll
+            for (int w = 0; w < 4; ++w) {
+                const uint32_t q = mmvq_k80_ld4(bp + qoff + 4*w) ^ 0x80808080u;
+                const float v0 = mmvq_k80_byte<0>(q) - (8388608.0f + 128.0f);
+                const float v1 = mmvq_k80_byte<1>(q) - (8388608.0f + 128.0f);
+                const float v2 = mmvq_k80_byte<2>(q) - (8388608.0f + 128.0f);
+                const float v3 = mmvq_k80_byte<3>(q) - (8388608.0f + 128.0f);
+#pragma unroll
+                for (int n = 0; n < NY; ++n) {
+                    s[n] = fmaf(v0, yv[w][n].x, s[n]);
+                    s[n] = fmaf(v1, yv[w][n].y, s[n]);
+                    s[n] = fmaf(v2, yv[w][n].z, s[n]);
+                    s[n] = fmaf(v3, yv[w][n].w, s[n]);
+                }
+            }
+#pragma unroll
+            for (int n = 0; n < NY; ++n) {
+                acc[r][n] = fmaf(d, s[n], acc[r][n]);
+            }
+        }
+    } else if constexpr (type == GGML_TYPE_IQ4_XS) {
+        const int ib   = lane & 7;
+        const int qoff = offsetof(block_iq4_xs, qs) + 16*ib;
+        const int e    = b*QK_K + 32*ib - c0;
+
+        float4 yl[4][NY], yh[4][NY];
+#pragma unroll
+        for (int w = 0; w < 4; ++w) {
+#pragma unroll
+            for (int n = 0; n < NY; ++n) {
+                yl[w][n] = *(const float4 *) (sy + n*pc + mmvq_k80_pad(e) + 4*w);
+                yh[w][n] = *(const float4 *) (sy + n*pc + mmvq_k80_pad(e) + 16 + 4*w);
+            }
+        }
+#pragma unroll
+        for (int r = 0; r < R; ++r) {
+            const char * bp = x + (size_t) min(row0 + r, nrows - 1)*row_bytes + (size_t) b*sizeof(block_iq4_xs);
+            const uint2 hd  = __ldg((const uint2 *) bp);
+            const uint2 qa  = __ldg((const uint2 *) (bp + qoff));
+            const uint2 qb  = __ldg((const uint2 *) (bp + qoff + 8));
+            const float d   = __half2float(__ushort_as_half((unsigned short) (hd.x & 0xFFFFu)));
+            const uint32_t sh = hd.x >> 16;
+            const uint32_t ls = ((hd.y >> (4*ib)) & 0xFu) | (((sh >> (2*ib)) & 3u) << 4);
+            const float dl  = d * (mmvq_k80_magic(ls) - 32.0f);
+            const uint32_t qw[4] = {qa.x, qa.y, qb.x, qb.y};
+            float s[NY] = {};
+#pragma unroll
+            for (int w = 0; w < 4; ++w) {
+                const uint32_t a = k80_iq4nl_lookup4(qw[w]);
+                const uint32_t p = k80_iq4nl_lookup4(qw[w] >> 16);
+                const float l0 = mmvq_k80_byte<0>(a) - (8388608.0f + 128.0f);
+                const float h0 = mmvq_k80_byte<1>(a) - (8388608.0f + 128.0f);
+                const float l1 = mmvq_k80_byte<2>(a) - (8388608.0f + 128.0f);
+                const float h1 = mmvq_k80_byte<3>(a) - (8388608.0f + 128.0f);
+                const float l2 = mmvq_k80_byte<0>(p) - (8388608.0f + 128.0f);
+                const float h2 = mmvq_k80_byte<1>(p) - (8388608.0f + 128.0f);
+                const float l3 = mmvq_k80_byte<2>(p) - (8388608.0f + 128.0f);
+                const float h3 = mmvq_k80_byte<3>(p) - (8388608.0f + 128.0f);
+#pragma unroll
+                for (int n = 0; n < NY; ++n) {
+                    s[n] = fmaf(l0, yl[w][n].x, s[n]);
+                    s[n] = fmaf(h0, yh[w][n].x, s[n]);
+                    s[n] = fmaf(l1, yl[w][n].y, s[n]);
+                    s[n] = fmaf(h1, yh[w][n].y, s[n]);
+                    s[n] = fmaf(l2, yl[w][n].z, s[n]);
+                    s[n] = fmaf(h2, yh[w][n].z, s[n]);
+                    s[n] = fmaf(l3, yl[w][n].w, s[n]);
+                    s[n] = fmaf(h3, yh[w][n].w, s[n]);
+                }
+            }
+#pragma unroll
+            for (int n = 0; n < NY; ++n) {
+                acc[r][n] = fmaf(dl, s[n], acc[r][n]);
             }
         }
     } else {
@@ -1142,8 +2175,9 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_NY_WARPS) mmvq_k80_n
     float * ss = sy + NY*mmvq_k80_pad(ncols);
     mmvq_k80_ny_stage<type, NY>(y, y_stride, sy, ss, ncols, ncols, 0);
     __syncthreads();
-    constexpr int ps = type == GGML_TYPE_Q4_K ? 4 : 2; // blocks per warp step
-    const int nb = ncols / QK_K;
+    constexpr int blk = (type == GGML_TYPE_Q8_0) ? QK8_0 : QK_K;
+    constexpr int ps  = (type == GGML_TYPE_Q8_0) ? 16 : (type == GGML_TYPE_Q6_K) ? 2 : 4;
+    const int nb = ncols / blk;
     const int ngroups = (nrows + R*MMVQ_K80_NY_WARPS - 1) / (R*MMVQ_K80_NY_WARPS);
     for (int group = blockIdx.x; group < ngroups; group += gridDim.x) {
         const int row0 = (group*MMVQ_K80_NY_WARPS + threadIdx.y) * R;
@@ -1167,9 +2201,10 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_NY_WARPS) mmvq_k80_n
     extern __shared__ float mmvq_k80_ny_sy[];
     float * sy = mmvq_k80_ny_sy;
     float * ss = sy + NY*mmvq_k80_pad(chunk);
-    constexpr int G  = MMVQ_K80_NY_GROUPS;
-    constexpr int ps = type == GGML_TYPE_Q4_K ? 4 : 2;
-    const int nb = ncols / QK_K;
+    constexpr int G   = MMVQ_K80_NY_GROUPS;
+    constexpr int blk = (type == GGML_TYPE_Q8_0) ? QK8_0 : QK_K;
+    constexpr int ps  = (type == GGML_TYPE_Q8_0) ? 16 : (type == GGML_TYPE_Q6_K) ? 2 : 4;
+    const int nb = ncols / blk;
     const int ngroups = (nrows + R*MMVQ_K80_NY_WARPS - 1) / (R*MMVQ_K80_NY_WARPS);
     float acc[G][R][NY] = {};
     for (int c0 = 0; c0 < ncols; c0 += chunk) {
@@ -1178,7 +2213,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_NY_WARPS) mmvq_k80_n
         }
         mmvq_k80_ny_stage<type, NY>(y, y_stride, sy, ss, ncols, chunk, c0);
         __syncthreads();
-        const int b1 = min(nb, (c0 + chunk) / QK_K);
+        const int b1 = min(nb, (c0 + chunk) / blk);
 #pragma unroll
         for (int gi = 0; gi < G; ++gi) {
             const int group = blockIdx.x*G + gi;
@@ -1186,7 +2221,7 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_NY_WARPS) mmvq_k80_n
                 break;
             }
             const int row0 = (group*MMVQ_K80_NY_WARPS + threadIdx.y) * R;
-            for (int b0 = c0 / QK_K; b0 < b1; b0 += ps) {
+            for (int b0 = c0 / blk; b0 < b1; b0 += ps) {
                 const int b = b0 + threadIdx.x / (WARP_SIZE/ps);
                 if (b < b1) {
                     mmvq_k80_ny_step<type, R, NY>(x, b, row0, nrows, row_bytes, sy, ss, chunk, c0, acc[gi]);
@@ -1204,13 +2239,20 @@ static __global__ void __launch_bounds__(WARP_SIZE*MMVQ_K80_NY_WARPS) mmvq_k80_n
 }
 
 bool ggml_cuda_should_use_mmvq_k80_ny(const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * dst, int cc) {
-    return GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
-        && (src0->type == GGML_TYPE_Q4_K || src0->type == GGML_TYPE_Q6_K)
+    const ggml_type t = src0->type;
+    const bool ok_type = (t == GGML_TYPE_Q4_K || t == GGML_TYPE_Q5_K || t == GGML_TYPE_Q6_K
+                       || t == GGML_TYPE_Q8_0 || t == GGML_TYPE_IQ4_XS);
+    if (!ok_type) {
+        return false;
+    }
+    const int align = mmvq_k80_align(t);
+    const int mult  = (t == GGML_TYPE_Q8_0) ? QK8_0 : QK_K;
+    return !mmvq_k80_disabled() && GGML_CUDA_CC_IS_NVIDIA(cc) && cc < 500 // Kepler
         && src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32
         && src1->ne[1] >= 2 && src1->ne[1] <= MMVQ_K80_MAX_NY_SPLIT && src1->ne[2] == 1 && src1->ne[3] == 1
-        && src0->ne[2] == 1 && src0->ne[3] == 1 && src0->ne[0] % QK_K == 0
+        && src0->ne[2] == 1 && src0->ne[3] == 1 && src0->ne[0] % mult == 0
         && ggml_is_contiguous(src0) && src1->nb[0] == sizeof(float) && dst->nb[0] == sizeof(float)
-        && (src0->type != GGML_TYPE_Q4_K || (uintptr_t) src0->data % 16 == 0); // the q4_K step reads src0 as uint4
+        && (uintptr_t) src0->data % align == 0 && src0->nb[1] % align == 0;
 }
 
 template <ggml_type type, int R_ONCE, int R_MULTI, int NY>
@@ -1241,15 +2283,18 @@ static void mmvq_k80_ny_launch(const ggml_tensor * src0, const float * y, const 
     }
 }
 
-// 3-4 inputs overflow 48 KB of shared memory at gemma4:31b's 5,376 values, so they go in chunks; they keep fewer
+// 3-4 inputs overflow 48 KB of shared memory at large hidden dims, so they go in chunks; they keep fewer
 // rows per warp, as their accumulators and staged values take more registers.
 template <int NY>
 static void mmvq_k80_ny_dispatch(const ggml_tensor * src0, const float * y, const int64_t y_stride, float * dst,
         const int64_t dst_stride, const int nsm, cudaStream_t stream) {
-    if (src0->type == GGML_TYPE_Q4_K) {
-        mmvq_k80_ny_launch<GGML_TYPE_Q4_K, NY == 2 ? 4 : 2, NY == 2 ? 4 : 2, NY>(src0, y, y_stride, dst, dst_stride, nsm, stream);
-    } else {
-        mmvq_k80_ny_launch<GGML_TYPE_Q6_K, 2, NY == 2 ? 4 : 2, NY>(src0, y, y_stride, dst, dst_stride, nsm, stream);
+    switch (src0->type) {
+        case GGML_TYPE_Q4_K:   mmvq_k80_ny_launch<GGML_TYPE_Q4_K,   NY == 2 ? 4 : 2, NY == 2 ? 4 : 2, NY>(src0, y, y_stride, dst, dst_stride, nsm, stream); break;
+        case GGML_TYPE_Q5_K:   mmvq_k80_ny_launch<GGML_TYPE_Q5_K,   2,               2,               NY>(src0, y, y_stride, dst, dst_stride, nsm, stream); break;
+        case GGML_TYPE_Q6_K:   mmvq_k80_ny_launch<GGML_TYPE_Q6_K,   2,               NY == 2 ? 4 : 2, NY>(src0, y, y_stride, dst, dst_stride, nsm, stream); break;
+        case GGML_TYPE_Q8_0:   mmvq_k80_ny_launch<GGML_TYPE_Q8_0,   NY == 2 ? 4 : 2, NY == 2 ? 4 : 2, NY>(src0, y, y_stride, dst, dst_stride, nsm, stream); break;
+        case GGML_TYPE_IQ4_XS: mmvq_k80_ny_launch<GGML_TYPE_IQ4_XS, 2,               2,               NY>(src0, y, y_stride, dst, dst_stride, nsm, stream); break;
+        default: GGML_ABORT("mmvq_k80_ny: unsupported type %s", ggml_type_name(src0->type));
     }
 }
 

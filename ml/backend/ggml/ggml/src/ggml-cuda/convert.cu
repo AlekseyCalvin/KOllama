@@ -1,5 +1,6 @@
 #include "convert.cuh"
 #include "dequantize.cuh"
+#include "mmvq-k80.cuh"
 
 #include <cstdint>
 
@@ -793,6 +794,114 @@ to_fp32_cuda_t ggml_get_to_fp32_cuda(ggml_type type) {
             return convert_unary_cont_cuda<nv_bfloat16>;
         default:
             return nullptr;
+    }
+}
+
+#define K80_DEQ_V(w, k, off) (__int_as_float(__byte_perm((w), 0x4B000000u, 0x7440 + (k))) - (off))
+
+static __global__ void __launch_bounds__(256) dequantize_block_q5_K_k80(const void * __restrict__ vx, float4 * __restrict__ yy, const int64_t nb) {
+    const int64_t i = (int64_t) blockIdx.x*8 + threadIdx.x/WARP_SIZE;
+    if (i >= nb) {
+        return;
+    }
+    const int t = threadIdx.x % WARP_SIZE;
+    const int j = t / 8;
+    const int r = t % 8;
+    const block_q5_K * x = (const block_q5_K *) vx + i;
+
+    const uint32_t q  = __ldg((const uint32_t *) x->qs + t);
+    const uint32_t qh = __ldg((const uint32_t *) x->qh + r);
+    const float dall  = __low2half(x->dm);
+    const float dmin  = __high2half(x->dm);
+
+    uint8_t sc, m;
+    get_scale_min_k4(2*j + 0, x->scales, sc, m);
+    const float d1 = dall * sc; const float m1 = dmin * m;
+    get_scale_min_k4(2*j + 1, x->scales, sc, m);
+    const float d2 = dall * sc; const float m2 = dmin * m;
+
+    const uint32_t lo = ( q       & 0x0F0F0F0Fu) | (((qh >> (2*j + 0)) & 0x01010101u) << 4);
+    const uint32_t hi = ((q >> 4) & 0x0F0F0F0Fu) | (((qh >> (2*j + 1)) & 0x01010101u) << 4);
+    float4 * y = yy + i*(QK_K/4) + 16*j + r;
+    y[0] = make_float4(fmaf(d1, K80_DEQ_V(lo, 0, 8388608.0f), -m1), fmaf(d1, K80_DEQ_V(lo, 1, 8388608.0f), -m1),
+                       fmaf(d1, K80_DEQ_V(lo, 2, 8388608.0f), -m1), fmaf(d1, K80_DEQ_V(lo, 3, 8388608.0f), -m1));
+    y[8] = make_float4(fmaf(d2, K80_DEQ_V(hi, 0, 8388608.0f), -m2), fmaf(d2, K80_DEQ_V(hi, 1, 8388608.0f), -m2),
+                       fmaf(d2, K80_DEQ_V(hi, 2, 8388608.0f), -m2), fmaf(d2, K80_DEQ_V(hi, 3, 8388608.0f), -m2));
+}
+
+static __global__ void __launch_bounds__(256) dequantize_block_iq4_xs_k80(const void * __restrict__ vx, float4 * __restrict__ yy, const int64_t nb) {
+    const int64_t i = (int64_t) blockIdx.x*8 + threadIdx.x/WARP_SIZE;
+    if (i >= nb) {
+        return;
+    }
+    const int t  = threadIdx.x % WARP_SIZE;
+    const int ib = t / 4;
+    const int w  = t % 4;
+    const block_iq4_xs * x = (const block_iq4_xs *) vx + i;
+
+    const uint32_t q  = __ldg((const uint32_t *) x->qs + t);
+    const uint32_t ls = ((x->scales_l[ib >> 1] >> (4*(ib & 1))) & 0xFu) | (((x->scales_h >> (2*ib)) & 3u) << 4);
+    const float dl    = (float) x->d * (__int_as_float(0x4B000000u | ls) - (8388608.0f + 32.0f));
+
+    const uint32_t a = k80_iq4nl_lookup4(q);
+    const uint32_t p = k80_iq4nl_lookup4(q >> 16);
+    float4 * y = yy + i*(QK_K/4) + 8*ib + w;
+    y[0] = make_float4(dl*K80_DEQ_V(a, 0, 8388608.0f + 128.0f), dl*K80_DEQ_V(a, 2, 8388608.0f + 128.0f),
+                       dl*K80_DEQ_V(p, 0, 8388608.0f + 128.0f), dl*K80_DEQ_V(p, 2, 8388608.0f + 128.0f));
+    y[4] = make_float4(dl*K80_DEQ_V(a, 1, 8388608.0f + 128.0f), dl*K80_DEQ_V(a, 3, 8388608.0f + 128.0f),
+                       dl*K80_DEQ_V(p, 1, 8388608.0f + 128.0f), dl*K80_DEQ_V(p, 3, 8388608.0f + 128.0f));
+}
+
+static __global__ void __launch_bounds__(256) dequantize_block_q8_0_k80(const void * __restrict__ vx, float4 * __restrict__ yy, const int64_t nb) {
+    const int64_t i = (int64_t) blockIdx.x*32 + threadIdx.x/8;
+    if (i >= nb) {
+        return;
+    }
+    const int w = threadIdx.x % 8;
+    const block_q8_0 * x = (const block_q8_0 *) vx + i;
+    const float d = __half2float(__ushort_as_half(__ldg((const uint16_t *) &x->d)));
+    const uint16_t * qp = (const uint16_t *) (x->qs + 4*w);
+    const uint32_t q = ((uint32_t) __ldg(qp) | ((uint32_t) __ldg(qp + 1) << 16)) ^ 0x80808080u;
+    yy[i*8 + w] = make_float4(
+        d*K80_DEQ_V(q, 0, 8388608.0f + 128.0f), d*K80_DEQ_V(q, 1, 8388608.0f + 128.0f),
+        d*K80_DEQ_V(q, 2, 8388608.0f + 128.0f), d*K80_DEQ_V(q, 3, 8388608.0f + 128.0f));
+}
+#undef K80_DEQ_V
+
+static void dequantize_row_q5_K_k80_cuda(const void * vx, float * y, const int64_t k, cudaStream_t stream) {
+    if ((uintptr_t) vx % 4 == 0 && (uintptr_t) y % 16 == 0 && k % QK_K == 0) {
+        const int64_t nb = k / QK_K;
+        dequantize_block_q5_K_k80<<<(nb + 7)/8, 256, 0, stream>>>(vx, (float4 *) y, nb);
+    } else {
+        dequantize_row_q5_K_cuda(vx, y, k, stream);
+    }
+}
+
+static void dequantize_row_iq4_xs_k80_cuda(const void * vx, float * y, const int64_t k, cudaStream_t stream) {
+    if ((uintptr_t) vx % 4 == 0 && (uintptr_t) y % 16 == 0 && k % QK_K == 0) {
+        const int64_t nb = k / QK_K;
+        dequantize_block_iq4_xs_k80<<<(nb + 7)/8, 256, 0, stream>>>(vx, (float4 *) y, nb);
+    } else {
+        dequantize_row_iq4_xs_cuda(vx, y, k, stream);
+    }
+}
+
+static void dequantize_row_q8_0_k80_cuda(const void * vx, float * y, const int64_t k, cudaStream_t stream) {
+    if ((uintptr_t) vx % 2 == 0 && (uintptr_t) y % 16 == 0 && k % QK8_0 == 0) {
+        const int64_t nb = k / QK8_0;
+        dequantize_block_q8_0_k80<<<(nb + 31)/32, 256, 0, stream>>>(vx, (float4 *) y, nb);
+    } else {
+        dequantize_block_cont_cuda<QK8_0, QR8_0, dequantize_q8_0>(vx, y, k, stream);
+    }
+}
+
+to_fp32_cuda_t ggml_get_to_fp32_k80_cuda(ggml_type type) {
+    switch (type) {
+        case GGML_TYPE_Q4_K:   return dequantize_row_q4_K_k80_cuda;
+        case GGML_TYPE_Q5_K:   return dequantize_row_q5_K_k80_cuda;
+        case GGML_TYPE_IQ4_XS: return dequantize_row_iq4_xs_k80_cuda;
+        case GGML_TYPE_Q8_0:   return dequantize_row_q8_0_k80_cuda;
+        default:               return ggml_get_to_fp32_cuda(type);
     }
 }
 
