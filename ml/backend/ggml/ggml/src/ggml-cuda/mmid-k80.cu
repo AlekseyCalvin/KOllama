@@ -78,6 +78,18 @@ static __device__ __forceinline__ float mmid_k80_magic(const uint32_t bits) {
     return __int_as_float(0x4B000000u | bits) - 8388608.0f; // exact for bits < 2^23, no int->float conversion
 }
 
+template <int k>
+static __device__ __forceinline__ float mmid_k80_byte(const uint32_t q) {
+    return __int_as_float(__byte_perm(q, 0x4B000000u, 0x7440 + k));
+}
+
+static __device__ __forceinline__ void k80_iq_decode4(const uint32_t g, const uint32_t sgn, const float scale, float * w) {
+    w[0] = __uint_as_float(__float_as_uint((mmid_k80_byte<0>(g) - 8388608.0f) * scale) ^ (sgn << 31));
+    w[1] = __uint_as_float(__float_as_uint((mmid_k80_byte<1>(g) - 8388608.0f) * scale) ^ ((sgn << 30) & 0x80000000u));
+    w[2] = __uint_as_float(__float_as_uint((mmid_k80_byte<2>(g) - 8388608.0f) * scale) ^ ((sgn << 29) & 0x80000000u));
+    w[3] = __uint_as_float(__float_as_uint((mmid_k80_byte<3>(g) - 8388608.0f) * scale) ^ ((sgn << 28) & 0x80000000u));
+}
+
 // The raw bits of one 32-value slice of one row, loaded a slice ahead of their decode to hide load latency.
 template <ggml_type type> struct mmid_k80_raw;
 
@@ -240,6 +252,179 @@ template <> struct mmid_k80_raw<GGML_TYPE_IQ4_NL> {
     }
 };
 
+// IQ3_S: one 32-value slice is sub-block ib = j%8 of block j/8; block_iq3_s is 110 bytes (2-byte aligned).
+template <> struct mmid_k80_raw<GGML_TYPE_IQ3_S> {
+    uint16_t qs[4];
+    uint16_t signs[2];
+    half     d;
+    uint8_t  qh, sc;
+
+    __device__ __forceinline__ void load(const char * __restrict__ row, const int j) {
+        const block_iq3_s * b = (const block_iq3_s *) row + (j >> 3);
+        const int ib = j & 7;
+        const uint16_t * q = (const uint16_t *) (b->qs + 8*ib);
+        const uint16_t * s = (const uint16_t *) (b->signs + 4*ib);
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            qs[i] = q[i];
+        }
+        signs[0] = s[0];
+        signs[1] = s[1];
+        qh = b->qh[ib];
+        sc = (b->scales[ib >> 1] >> (4*(ib & 1))) & 0xFu;
+        d  = b->d;
+    }
+
+    __device__ __forceinline__ void decode(float * w) const {
+        const float scale = __half2float(d) * fmaf(2.0f, mmid_k80_magic(sc), 1.0f);
+        const uint32_t qh32 = qh;
+#pragma unroll
+        for (int il = 0; il < 4; ++il) {
+            const uint32_t q2 = qs[il];
+            const uint32_t sg = (signs[il >> 1] >> (8*(il & 1))) & 0xFFu;
+            const uint32_t g1 = __ldg(&iq3s_grid[(q2 & 0xFFu) | ((qh32 << (8 - 2*il)) & 0x100u)]);
+            const uint32_t g2 = __ldg(&iq3s_grid[(q2 >> 8)    | ((qh32 << (7 - 2*il)) & 0x100u)]);
+            k80_iq_decode4(g1, sg,      scale, w + 8*il + 0);
+            k80_iq_decode4(g2, sg >> 4, scale, w + 8*il + 4);
+        }
+    }
+};
+
+// IQ3_XXS: one 32-value slice is sub-block ib = j%8 of block j/8; block_iq3_xxs is 98 bytes (2-byte aligned).
+template <> struct mmid_k80_raw<GGML_TYPE_IQ3_XXS> {
+    uint16_t q3[4];
+    uint16_t gas[2];
+    half     d;
+
+    __device__ __forceinline__ void load(const char * __restrict__ row, const int j) {
+        const block_iq3_xxs * b = (const block_iq3_xxs *) row + (j >> 3);
+        const int ib = j & 7;
+        const uint16_t * q = (const uint16_t *) (b->qs + 8*ib);
+        const uint16_t * g = (const uint16_t *) (b->qs + QK_K/4 + 4*ib);
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            q3[i] = q[i];
+        }
+        gas[0] = g[0];
+        gas[1] = g[1];
+        d = b->d;
+    }
+
+    __device__ __forceinline__ void decode(float * w) const {
+        const uint32_t aux32 = (uint32_t) gas[0] | ((uint32_t) gas[1] << 16);
+        const float scale = (__half2float(d) * 0.5f) * (0.5f + mmid_k80_magic(aux32 >> 28));
+#pragma unroll
+        for (int il = 0; il < 4; ++il) {
+            const uint32_t q2 = q3[il];
+            const uint32_t sg = k80_ksigns(aux32 >> (7*il));
+            const uint32_t g1 = __ldg(&iq3xxs_grid[q2 & 0xFFu]);
+            const uint32_t g2 = __ldg(&iq3xxs_grid[q2 >> 8]);
+            k80_iq_decode4(g1, sg,      scale, w + 8*il + 0);
+            k80_iq_decode4(g2, sg >> 4, scale, w + 8*il + 4);
+        }
+    }
+};
+
+// IQ2_XXS: one 32-value slice is sub-block ib = j%8 of block j/8; block_iq2_xxs is 66 bytes (2-byte aligned).
+template <> struct mmid_k80_raw<GGML_TYPE_IQ2_XXS> {
+    uint16_t q2[4];
+    half     d;
+
+    __device__ __forceinline__ void load(const char * __restrict__ row, const int j) {
+        const block_iq2_xxs * b = (const block_iq2_xxs *) row + (j >> 3);
+        const int ib = j & 7;
+        const uint16_t * q = b->qs + 4*ib;
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            q2[i] = q[i];
+        }
+        d = b->d;
+    }
+
+    __device__ __forceinline__ void decode(float * w) const {
+        const uint32_t aux32 = (uint32_t) q2[2] | ((uint32_t) q2[3] << 16);
+        const float scale = (__half2float(d) * 0.25f) * (0.5f + mmid_k80_magic(aux32 >> 28));
+#pragma unroll
+        for (int il = 0; il < 4; ++il) {
+            const uint32_t gidx = (q2[il >> 1] >> (8*(il & 1))) & 0xFFu;
+            const uint32_t sg   = k80_ksigns(aux32 >> (7*il));
+            const uint2 g       = __ldg((const uint2 *) (iq2xxs_grid + gidx));
+            k80_iq_decode4(g.x, sg,      scale, w + 8*il + 0);
+            k80_iq_decode4(g.y, sg >> 4, scale, w + 8*il + 4);
+        }
+    }
+};
+
+// IQ2_XS: one 32-value slice is sub-block ib = j%8 of block j/8; block_iq2_xs is 74 bytes (2-byte aligned).
+template <> struct mmid_k80_raw<GGML_TYPE_IQ2_XS> {
+    uint16_t q2[4];
+    half     d;
+    uint8_t  sc;
+
+    __device__ __forceinline__ void load(const char * __restrict__ row, const int j) {
+        const block_iq2_xs * b = (const block_iq2_xs *) row + (j >> 3);
+        const int ib = j & 7;
+        const uint16_t * q = b->qs + 4*ib;
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            q2[i] = q[i];
+        }
+        sc = b->scales[ib];
+        d  = b->d;
+    }
+
+    __device__ __forceinline__ void decode(float * w) const {
+        const float df = __half2float(d) * 0.25f;
+        const float s0 = df * (0.5f + mmid_k80_magic(sc & 0xFu));
+        const float s1 = df * (0.5f + mmid_k80_magic(sc >> 4));
+#pragma unroll
+        for (int il = 0; il < 4; ++il) {
+            const float scale = il < 2 ? s0 : s1;
+            const uint32_t qv = q2[il];
+            const uint32_t sg = k80_ksigns(qv >> 9);
+            const uint2 g     = __ldg((const uint2 *) (iq2xs_grid + (qv & 511u)));
+            k80_iq_decode4(g.x, sg,      scale, w + 8*il + 0);
+            k80_iq_decode4(g.y, sg >> 4, scale, w + 8*il + 4);
+        }
+    }
+};
+
+// IQ2_S: one 32-value slice is sub-block ib = j%8 of block j/8; block_iq2_s is 82 bytes (2-byte aligned).
+template <> struct mmid_k80_raw<GGML_TYPE_IQ2_S> {
+    uint16_t ql[2];
+    uint16_t sg[2];
+    half     d;
+    uint8_t  qh, sc;
+
+    __device__ __forceinline__ void load(const char * __restrict__ row, const int j) {
+        const block_iq2_s * b = (const block_iq2_s *) row + (j >> 3);
+        const int ib = j & 7;
+        const uint16_t * l = (const uint16_t *) (b->qs + 4*ib);
+        const uint16_t * s = (const uint16_t *) (b->qs + QK_K/8 + 4*ib);
+        ql[0] = l[0]; ql[1] = l[1];
+        sg[0] = s[0]; sg[1] = s[1];
+        qh = b->qh[ib];
+        sc = b->scales[ib];
+        d  = b->d;
+    }
+
+    __device__ __forceinline__ void decode(float * w) const {
+        const float df = __half2float(d) * 0.25f;
+        const float s0 = df * (0.5f + mmid_k80_magic(sc & 0xFu));
+        const float s1 = df * (0.5f + mmid_k80_magic(sc >> 4));
+        const uint32_t qh32 = qh;
+#pragma unroll
+        for (int il = 0; il < 4; ++il) {
+            const float scale = il < 2 ? s0 : s1;
+            const uint32_t q_lo  = (ql[il >> 1] >> (8*(il & 1))) & 0xFFu;
+            const uint32_t signs = (sg[il >> 1] >> (8*(il & 1))) & 0xFFu;
+            const uint2 g        = __ldg((const uint2 *) (iq2s_grid + (q_lo | ((qh32 << (8 - 2*il)) & 0x300u))));
+            k80_iq_decode4(g.x, signs,      scale, w + 8*il + 0);
+            k80_iq_decode4(g.y, signs >> 4, scale, w + 8*il + 4);
+        }
+    }
+};
+
 // One tile of up to S slots, computing 4*SJ of them: a tile with few slots skips the FMAs of the empty ones (#628).
 template <ggml_type type, int S, int SJ>
 static __device__ __forceinline__ void mmid_k80_tile_gemm(
@@ -358,18 +543,23 @@ static __global__ void __launch_bounds__(MMID_K80_THREADS) mmid_k80_gemm(
 // does not decode.
 static int mmid_k80_min_tokens(const ggml_type type) {
     switch (type) {
-        case GGML_TYPE_Q4_K: return 64;
-        case GGML_TYPE_Q6_K: return 128;
-        case GGML_TYPE_Q5_1: return 64;
-        case GGML_TYPE_Q8_0: return 64;
-        case GGML_TYPE_IQ4_NL: return 64;
-        default:             return 0;
+        case GGML_TYPE_Q4_K:    return 64;
+        case GGML_TYPE_Q6_K:    return 128;
+        case GGML_TYPE_Q5_1:    return 64;
+        case GGML_TYPE_Q8_0:    return 64;
+        case GGML_TYPE_IQ4_NL:  return 32;
+        case GGML_TYPE_IQ3_S:   return 32;
+        case GGML_TYPE_IQ3_XXS: return 32;
+        case GGML_TYPE_IQ2_XXS: return 32;
+        case GGML_TYPE_IQ2_XS:  return 32;
+        case GGML_TYPE_IQ2_S:   return 32;
+        default:                return 0;
     }
 }
 
-// The alignment the rows need: q4_K and q5_1 read quants as uint32, q8_0 and IQ4_NL as uint16.
+// The alignment the rows need: q4_K and q5_1 read quants as uint32; q8_0, IQ4_NL, IQ3_*, IQ2_* as uint16.
 static int mmid_k80_align(const ggml_type type) {
-    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_1 ? 4 : type == GGML_TYPE_Q8_0 || type == GGML_TYPE_IQ4_NL ? 2 : 1;
+    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_1 ? 4 : 2;
 }
 
 bool ggml_cuda_should_use_mmid_k80(const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, const ggml_tensor * dst, int cc) {
@@ -428,11 +618,16 @@ void ggml_cuda_mul_mat_id_k80(ggml_backend_cuda_context & ctx, const ggml_tensor
         n_used, src1->ne[1], src1->nb[1]/fs, src1->nb[2]/fs, dst->nb[1]/fs, dst->nb[2]/fs)
 #define MMID_K80_GEMM_S(T) if (S == 32) { MMID_K80_GEMM(T, 32); } else { MMID_K80_GEMM(T, 16); }
     switch (src0->type) {
-        case GGML_TYPE_Q4_K: MMID_K80_GEMM_S(GGML_TYPE_Q4_K); break;
-        case GGML_TYPE_Q6_K: MMID_K80_GEMM_S(GGML_TYPE_Q6_K); break;
-        case GGML_TYPE_Q5_1: MMID_K80_GEMM_S(GGML_TYPE_Q5_1); break;
-        case GGML_TYPE_Q8_0: MMID_K80_GEMM_S(GGML_TYPE_Q8_0); break;
-        case GGML_TYPE_IQ4_NL: MMID_K80_GEMM_S(GGML_TYPE_IQ4_NL); break;
+        case GGML_TYPE_Q4_K:    MMID_K80_GEMM_S(GGML_TYPE_Q4_K);    break;
+        case GGML_TYPE_Q6_K:    MMID_K80_GEMM_S(GGML_TYPE_Q6_K);    break;
+        case GGML_TYPE_Q5_1:    MMID_K80_GEMM_S(GGML_TYPE_Q5_1);    break;
+        case GGML_TYPE_Q8_0:    MMID_K80_GEMM_S(GGML_TYPE_Q8_0);    break;
+        case GGML_TYPE_IQ4_NL:  MMID_K80_GEMM_S(GGML_TYPE_IQ4_NL);  break;
+        case GGML_TYPE_IQ3_S:   MMID_K80_GEMM_S(GGML_TYPE_IQ3_S);   break;
+        case GGML_TYPE_IQ3_XXS: MMID_K80_GEMM_S(GGML_TYPE_IQ3_XXS); break;
+        case GGML_TYPE_IQ2_XXS: MMID_K80_GEMM_S(GGML_TYPE_IQ2_XXS); break;
+        case GGML_TYPE_IQ2_XS:  MMID_K80_GEMM_S(GGML_TYPE_IQ2_XS);  break;
+        case GGML_TYPE_IQ2_S:   MMID_K80_GEMM_S(GGML_TYPE_IQ2_S);   break;
         default: GGML_ABORT("mmid_k80: unsupported type %s", ggml_type_name(src0->type));
     }
 #undef MMID_K80_GEMM_S

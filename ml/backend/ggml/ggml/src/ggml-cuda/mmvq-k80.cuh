@@ -11,9 +11,15 @@ static __device__ __forceinline__ uint32_t k80_iq4nl_lookup4(const uint32_t sel)
     return (lo & ~m) | (hi & m);
 }
 
-// Batch-1 q4_K (#563), q6_K (#567), q5_1, q8_0 and MXFP4 (#580), and IQ4_NL mat-vec for Kepler. Kepler has no dp4a and
-// converts int to float at 1/6 of its FP32 FMA rate, so this path decodes each quant to FP32 with bit operations
-// instead.
+// Even-parity 8-bit sign mask from 7 bits (exact equivalent of ksigns_iq2xs[s7 & 127], 1 POPC, zero memory load).
+static __device__ __forceinline__ uint32_t k80_ksigns(const uint32_t s7) {
+    const uint32_t x = s7 & 0x7Fu;
+    return x | ((uint32_t) (__popc(x) & 1) << 7);
+}
+
+// Batch-1 q4_K (#563), q6_K (#567), q5_1, q8_0, MXFP4 (#580), IQ4_NL, IQ3_S, IQ3_XXS, IQ2_XXS, IQ2_XS and IQ2_S
+// mat-vec for Kepler. Kepler has no dp4a and converts int to float at 1/6 of its FP32 FMA rate, so this path
+// decodes each quant to FP32 with PRMT magic-float + branchless sign-XOR instead.
 bool ggml_cuda_should_use_mmvq_k80(const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * dst, int cc);
 
 void ggml_cuda_mul_mat_vec_q_k80(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst);
